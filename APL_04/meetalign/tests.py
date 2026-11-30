@@ -6665,6 +6665,8 @@ class LiveSessionTests(TestCase):
         # 회의 화면의 모양은 바뀌지 않는다 — 공용 스타일이 base.html로 옮겨 간 뒤에도 같다.
         detail = self.client.get(reverse("meeting_detail", args=[self.meeting.id])).content.decode()
         self.assertIn("말한 사람", detail)
+        # 공용 규칙이 base.html로 옮겨 가도 회의 화면이 같은 모양이어야 한다 — 글자만 보면 규칙이 사라져도 통과한다.
+        self.assertIn(".speakers-edit input { width:64px", detail)
         # Review Focus 5: 인원 검증은 느슨해지지 않는다. 거절하면 302가 아니라 200으로 에러 화면을 렌더한다.
         recording = Recording.objects.create(meeting=self.meeting, file=SimpleUploadedFile("r.wav", b"x"),
                                              status=Recording.STATUS_READY)
@@ -7317,7 +7319,12 @@ class LiveSessionTests(TestCase):
             self.assertIn("prefers-reduced-motion", page)
             self.assertIn("1.5s", page)  # 초당 0.67회 — WCAG 2.3.1(초당 3회) 아래
             # Review Focus 3: 끝난 세션에서는 울리지 않는다.
-            self.assertIn('if (fresh.length && status !== "ended") flashAlert();', page)
+            # 번쩍임 가드는 이번 응답의 status를 봐야 한다. renderFlags는 render가 클로저 status를 갱신하기
+            # 전에 불리므로, 클로저 변수를 읽으면 직전 폴링의 status로 판단한다 — 마지막 분석이 올린 애매한 점과
+            # status="ended"가 같은 응답에 담기면 끝난 세션에서 빨갛게 번쩍인다. 옆의 paintProgress는 이미
+            # status를 인자로 받는 방식으로 이 문제를 풀어 뒀다.
+            self.assertIn('if (fresh.length && sessionStatus !== "ended") flashAlert();', page)
+            self.assertIn("renderFlags(state.flags, state.status)", page)
 
     def test_the_first_render_does_not_flash_for_ambiguities_that_were_already_there(self):
         """Review Focus 4 — 입장할 때마다 번쩍이면 알림의 뜻이 없어진다. seenFlags가 null인 첫 렌더는 fresh가 비어 있다."""
@@ -7337,7 +7344,11 @@ class LiveSessionTests(TestCase):
         self.assertEqual(self.member_client.post(url, {"action": "interval", "seconds": "30"}).status_code, 403)
         self.assertEqual(self.client.post(url, {"action": "interval", "seconds": "32"}).json()["interval"], 30)
         self.assertEqual(self.client.post(url, {"action": "interval", "seconds": "999"}).json()["interval"], 60)
+        self.assertEqual(self.client.post(url, {"action": "interval", "seconds": "1"}).json()["interval"], 5)
         self.assertEqual(self.client.post(url, {"action": "interval", "seconds": "abc"}).status_code, 400)
+        # 팀원 화면이 진행자를 따라가는 길 — live_state가 analysis.interval을 실어 보내야 paintDelay가 그린다.
+        self.client.post(url, {"action": "interval", "seconds": "45"})
+        self.assertEqual(self._state(session, client=self.member_client)["analysis"]["interval"], 45)
         self.client.post(url, {"action": "interval", "seconds": "5"})
         host_page = self.client.get(self._url("live_session", session)).content.decode()
         self.assertIn("AI가 애매한 점을 찾는 간격", host_page)
@@ -7352,6 +7363,18 @@ class LiveSessionTests(TestCase):
             self.assertIn('value="%s"' % secs, host_page)
         self.assertIn('value="5" checked', host_page)  # 지금 5초이므로 '빠르게'가 체크된다
         self.assertLess(host_page.index('id="live-delay-row"'), host_page.index('id="live-flags"'))
+
+    def test_the_tradeoff_sentences_are_readable_enough_to_decide_from(self):
+        """고르면 무엇을 잃는지는 이 문장에만 있다 — 화면에서 가장 안 읽히는 글자면 안 된다.
+
+        --muted(#8a8178)는 흰 배경에서 약 3.8:1, 선택된 줄의 --brand-soft(#e3f4f1)에서는 약 3.4:1로
+        WCAG AA(4.5:1)에 못 미친다. --ink-soft(#44403c)는 약 9.7:1이고, 이 파일의 다른 보조 글자도
+        모두 --ink-soft를 쓴다.
+        """
+        session = self._start()
+        page = self.client.get(self._url("live_session", session)).content.decode()
+        self.assertIn(".live-delay-pick .wh { color:var(--ink-soft)", page)
+        self.assertNotIn(".live-delay-pick .wh { color:var(--muted)", page)
 
     def test_an_interval_that_is_not_one_of_the_three_choices_is_shown_as_is(self):
         """Review Focus 1 — 이 변경 전에 슬라이더로 45초를 정한 세션. 체크된 칸이 실제 동작과 달라선 안 된다."""

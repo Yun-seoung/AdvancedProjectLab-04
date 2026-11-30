@@ -160,7 +160,9 @@
   .live-delay-pick input { flex:0 0 auto; margin:0; accent-color:var(--brand); }
   .live-delay-pick .nm { font-weight:700; color:var(--ink); white-space:nowrap; }
   .live-delay-pick .sec { font-variant-numeric:tabular-nums; white-space:nowrap; }
-  .live-delay-pick .wh { color:var(--muted); font-size:.79rem; }
+  /* 고르면 무엇을 잃는지는 이 문장에만 있다 — --muted(#8a8178)는 흰 배경에서 약 3.8:1로 WCAG AA에 못 미쳐
+     화면에서 가장 안 읽히는 글자가 된다. 이 파일의 다른 보조 글자와 같이 --ink-soft를 쓴다. */
+  .live-delay-pick .wh { color:var(--ink-soft); font-size:.82rem; }
   .live-delay-pick .tag { font-size:.68rem; font-weight:700; color:var(--brand-ink); background:var(--brand);
     border-radius:999px; padding:1px 7px; }
   /* 새 애매한 점 알림 — 네 변이 붉게 번쩍인다. 1.5초 주기로 3회라 초당 0.67회이고,
@@ -366,7 +368,7 @@
   logJump.addEventListener("click", scrollLogToBottom);
 
   // ---- 애매한 점 (대화창) ----
-  function renderFlags(flags) {
+  function renderFlags(flags, sessionStatus) {
     var nearBottom = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
     var fresh = [];
     if (seenFlags) flags.forEach(function (f) { if (!seenFlags[f.id]) fresh.push(f.id); });
@@ -425,7 +427,9 @@
     });
     if (fresh.length && nearBottom) window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
     // fresh는 다음 폴링에서 비므로 한 번만 울린다. 첫 렌더(seenFlags === null)에는 비어 있어 입장할 때는 울리지 않는다.
-    if (fresh.length && status !== "ended") flashAlert();
+    // status는 클로저 변수가 아니라 이번 응답의 값을 쓴다 — renderFlags는 render가 클로저 status를 갱신하기 전에
+    // 불리므로, 마지막 분석이 올린 애매한 점과 "ended"가 같은 응답에 담기면 끝난 세션에서 번쩍여 버린다.
+    if (fresh.length && sessionStatus !== "ended") flashAlert();
   }
 
   function render(state) {
@@ -435,7 +439,7 @@
     if (state.pending) notes.push("글로 옮기는 중 " + state.pending + "조각");
     if (state.failed) notes.push("옮기지 못한 조각 " + state.failed + "개(통합 전사본에는 포함돼요)");
     pendingEl.textContent = notes.join(" · ");
-    if (!flagsEl.querySelector("input:focus")) renderFlags(state.flags);
+    if (!flagsEl.querySelector("input:focus")) renderFlags(state.flags, state.status);
     if (isHost && mode !== "recording" && mode !== "ending" && typeof state.recorded_ms === "number") {
       // 이 화면이 녹음하지 않는 동안에는 서버가 센 녹음 시간을 그대로 보인다(다른 탭에서 녹음 중이어도 맞게).
       elapsedMs = state.recorded_ms;
