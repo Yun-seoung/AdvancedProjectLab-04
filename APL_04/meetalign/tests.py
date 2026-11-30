@@ -7305,6 +7305,30 @@ class LiveSessionTests(TestCase):
         self.assertIn('var PROGRESS = { busy: "판단 중", waiting: "다음 판단까지 대기 중", idle: "입력이 없음" };', page)
         self.assertIn('if (state === "waiting" && a.seconds) label += " · " + a.seconds + "초 남음";', page)
 
+    def test_a_new_ambiguity_flashes_the_screen_edges_for_everyone(self):
+        """회의를 진행하며 화면을 안 보고 있으면 주황 테두리 한 줄로는 놓친다 — 주변시에 걸리게 가장자리를 쓴다."""
+        session = self._start()
+        for client in (self.client, self.member_client):
+            page = client.get(self._url("live_session", session)).content.decode()
+            self.assertIn('id="live-alert"', page)
+            self.assertIn("⚠ 애매한 점", page)  # 빨강만으로 알리지 않는다(적색약)
+            # 1초 폴링마다 다시 그려지는 목록 '밖'에 있어야 애니메이션이 살아남는다.
+            self.assertLess(page.index('id="live-alert"'), page.index('id="live-flags"'))
+            self.assertIn("prefers-reduced-motion", page)
+            self.assertIn("1.5s", page)  # 초당 0.67회 — WCAG 2.3.1(초당 3회) 아래
+            # Review Focus 3: 끝난 세션에서는 울리지 않는다.
+            self.assertIn('if (fresh.length && status !== "ended") flashAlert();', page)
+
+    def test_the_first_render_does_not_flash_for_ambiguities_that_were_already_there(self):
+        """Review Focus 4 — 입장할 때마다 번쩍이면 알림의 뜻이 없어진다. seenFlags가 null인 첫 렌더는 fresh가 비어 있다."""
+        session = self._start()
+        page = self.client.get(self._url("live_session", session)).content.decode()
+        # 첫 렌더에서 fresh를 비워 두는 가드는 이미 있다. 번쩍임이 그 fresh에 묶여 있어야 의미가 있다 —
+        # 번쩍임을 flags.length 같은 다른 값으로 발동하면 입장할 때마다 울린다.
+        self.assertIn("if (seenFlags) flags.forEach", page)
+        self.assertLess(page.index("if (seenFlags) flags.forEach"), page.index("flashAlert()"))
+        self.assertNotIn("flags.length && ", page)
+
     def test_the_host_picks_the_judging_interval_from_three_choices(self):
         """'판단 딜레이 시간' + 초 슬라이더는 뭘 정하는지도, 바꾸면 뭐가 달라지는지도 읽히지 않았다."""
         session = self._start()

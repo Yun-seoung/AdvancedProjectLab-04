@@ -75,6 +75,15 @@
     </div>
   </section>
 
+  {% comment %}
+    애매한 점이 새로 뜨면 화면 네 변이 붉게 번쩍인다. 회의를 진행하며 화면을 안 보고 있으면 목록의 테두리 한 줄로는
+    놓치는데, 주변시는 가장자리의 움직임에 민감해서 딴 데를 보고 있어도 걸린다. 진행자와 팀원 모두에게 울린다 —
+    애매한 점을 푸는 건 결국 그 말을 한 당사자다.
+    이 요소는 반드시 #live-flags 바깥에 둔다. render()가 1초마다 목록을 innerHTML로 비우고 다시 만들기 때문에,
+    목록 안에 걸린 애니메이션은 매초 처음으로 되돌아가 끝까지 재생되지 않는다.
+  {% endcomment %}
+  <div id="live-alert" aria-hidden="true"><span>⚠ 애매한 점</span></div>
+
   <section class="live-feed-wrap">
     <div class="live-feed-head">
       <h2 class="section-title" style="margin:0">애매한 점</h2>
@@ -154,6 +163,25 @@
   .live-delay-pick .wh { color:var(--muted); font-size:.79rem; }
   .live-delay-pick .tag { font-size:.68rem; font-weight:700; color:var(--brand-ink); background:var(--brand);
     border-radius:999px; padding:1px 7px; }
+  /* 새 애매한 점 알림 — 네 변이 붉게 번쩍인다. 1.5초 주기로 3회라 초당 0.67회이고,
+     WCAG 2.3.1(초당 3회)을 넘지 않는다. 빠른 적색 점멸은 빛 과민성에 위험하고 회의 중에 피로하다. */
+  #live-alert { position:fixed; inset:0; z-index:40; pointer-events:none; opacity:0; }
+  #live-alert span { position:absolute; top:14px; left:50%; transform:translateX(-50%); padding:5px 14px;
+    border-radius:999px; background:var(--danger); color:#fff; font-size:.84rem; font-weight:800;
+    box-shadow:0 2px 10px rgba(0,0,0,.25); white-space:nowrap; }
+  #live-alert.go { animation:live-alert-pulse 1.5s ease-in-out 3; }
+  @keyframes live-alert-pulse {
+    0%, 100% { opacity:0; box-shadow:none; }
+    50% { opacity:1; box-shadow:inset 0 0 0 3px rgba(192,57,43,.85), inset 0 0 60px 10px rgba(192,57,43,.45); }
+  }
+  /* 움직임을 줄이기로 한 분께는 번쩍이지 않고 한 번 떠 있다 사라진다 — 빨강만으로 알리지 않으므로 글자는 그대로 보인다. */
+  @media (prefers-reduced-motion: reduce) {
+    #live-alert.go { animation:live-alert-hold 4.5s step-end 1; }
+    @keyframes live-alert-hold {
+      0% { opacity:1; box-shadow:inset 0 0 0 3px rgba(192,57,43,.85); }
+      100% { opacity:0; box-shadow:none; }
+    }
+  }
   /* 애매함 분석 상태 — 판단 중인지, 기다리는 중이면 몇 초 남았는지. */
   .live-progress { display:inline-flex; align-items:center; gap:6px; font-size:.84rem; color:var(--ink-soft); }
   .live-progress::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--line); flex:0 0 auto; }
@@ -396,6 +424,8 @@
       flagsEl.appendChild(item);
     });
     if (fresh.length && nearBottom) window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+    // fresh는 다음 폴링에서 비므로 한 번만 울린다. 첫 렌더(seenFlags === null)에는 비어 있어 입장할 때는 울리지 않는다.
+    if (fresh.length && status !== "ended") flashAlert();
   }
 
   function render(state) {
@@ -437,6 +467,14 @@
         : "녹음을 하나로 합치는 중입니다.";
       if (state.recording_finishing) endedDetail.textContent = "녹음을 하나로 합치는 중입니다.";
     }
+  }
+
+  // 애니메이션을 처음부터 다시 재생시킨다 — 클래스를 떼고 리플로우를 한 번 강제해야 브라우저가 재시작한다.
+  var alertEl = document.getElementById("live-alert");
+  function flashAlert() {
+    alertEl.classList.remove("go");
+    void alertEl.offsetWidth;
+    alertEl.classList.add("go");
   }
 
   function poll() {
