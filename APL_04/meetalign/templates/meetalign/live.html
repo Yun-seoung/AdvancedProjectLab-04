@@ -33,8 +33,13 @@
     {# 마이크에 소리가 들어오는지 한눈에 — 막대가 움직이지 않으면 마이크 선택이나 음량을 확인한다. #}
     <span class="live-meter" title="마이크 입력 크기"><span id="live-level"></span></span>
     <span class="live-bar-spacer"></span>
-    <input id="live-speakers" type="number" min="1" max="{{ max_speakers }}" step="1" inputmode="numeric" placeholder="인원"
-      aria-label="말한 사람 수(선택)" title="말한 사람 수(선택) — 등록된 녹음을 제출할 때 화자 분리에 씁니다">
+    {# 회의 화면의 녹음 목록과 같은 .speakers-edit 구조 — 같은 값을 묻는 칸이라 모양도 문구도 맞춘다(base.html). #}
+    <span class="speakers-edit">
+      <label>말한 사람
+        <input id="live-speakers" type="number" min="1" max="{{ max_speakers }}" step="1" inputmode="numeric"
+          placeholder="자동" aria-label="말한 사람 수(선택)"
+          title="말한 사람 수(선택) — 등록된 녹음을 제출할 때 화자 분리에 씁니다">명</label>
+    </span>
     <button type="button" id="live-end" class="btn secondary">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
       녹음 종료
@@ -97,7 +102,8 @@
   #live-root [hidden] { display:none !important; }
   .live-bar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; padding:14px 16px; position:sticky; top:8px; z-index:5; }
   .live-bar-spacer { flex:1 1 auto; }
-  .live-bar #live-speakers { width:72px; margin:0; }
+  /* 가로 바에서는 공용 .speakers-edit의 위쪽 여백(세로로 쌓이는 회의 화면용)을 쓰지 않는다. */
+  .live-bar .speakers-edit { margin-top:0; }
   .live-meter { width:90px; height:8px; border-radius:999px; background:var(--surface-sunken); overflow:hidden; }
   .live-meter span { display:block; height:100%; width:0; background:var(--success, #2f9e44); transition:width .1s linear; }
   .live-caption-wrap { max-width:760px; margin:18px auto 0; }

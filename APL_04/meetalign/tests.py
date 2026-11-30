@@ -6652,6 +6652,27 @@ class LiveSessionTests(TestCase):
     def _state(self, session, client=None):
         return (client or self.client).get(self._url("live_state", session)).json()
 
+    def test_the_live_bar_asks_for_the_speaker_count_like_the_meeting_screen(self):
+        """인원 입력이 회의 화면(.speakers-edit)과 같은 모양·같은 문구여야 한다 — 같은 값을 묻는 칸이다."""
+        session = self._start()
+        page = self.client.get(self._url("live_session", session)).content.decode()
+        self.assertIn('class="speakers-edit"', page)
+        self.assertIn("말한 사람", page)
+        self.assertIn("명</label>", page)  # aria-label이 아니라 눈에 보이는 글자로 묻는다
+        self.assertIn('placeholder="자동"', page)
+        self.assertNotIn('placeholder="인원"', page)
+        self.assertIn('max="20"', page)  # max_speakers 컨텍스트를 그대로 쓴다
+        # 회의 화면의 모양은 바뀌지 않는다 — 공용 스타일이 base.html로 옮겨 간 뒤에도 같다.
+        detail = self.client.get(reverse("meeting_detail", args=[self.meeting.id])).content.decode()
+        self.assertIn("말한 사람", detail)
+        # Review Focus 5: 인원 검증은 느슨해지지 않는다. 거절하면 302가 아니라 200으로 에러 화면을 렌더한다.
+        recording = Recording.objects.create(meeting=self.meeting, file=SimpleUploadedFile("r.wav", b"x"),
+                                             status=Recording.STATUS_READY)
+        over = self.client.post(reverse("recording_speakers", args=[self.meeting.id, recording.id]),
+                                {"speaker_count": "21"})
+        self.assertContains(over, "말한 사람 수는 1~20 사이 숫자로 적어 주세요(모르면 비워 두세요).")
+        self.assertIsNone(Recording.objects.get(pk=recording.pk).speaker_count)
+
     # ---- 시작과 권한 ----
 
     def test_viewing_a_just_resumed_session_does_not_pause_it(self):
