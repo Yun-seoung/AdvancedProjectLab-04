@@ -7305,24 +7305,47 @@ class LiveSessionTests(TestCase):
         self.assertIn('var PROGRESS = { busy: "판단 중", waiting: "다음 판단까지 대기 중", idle: "입력이 없음" };', page)
         self.assertIn('if (state === "waiting" && a.seconds) label += " · " + a.seconds + "초 남음";', page)
 
-    def test_the_host_sets_the_judging_delay_with_a_slider(self):
+    def test_the_host_picks_the_judging_interval_from_three_choices(self):
+        """'판단 딜레이 시간' + 초 슬라이더는 뭘 정하는지도, 바꾸면 뭐가 달라지는지도 읽히지 않았다."""
         session = self._start()
         url = self._url("live_control", session)
+        # 서버는 그대로다 — 5초 단위로 맞추고, 팀원은 거절한다.
         self.assertEqual(self.member_client.post(url, {"action": "interval", "seconds": "30"}).status_code, 403)
-        self.assertEqual(self.client.post(url, {"action": "interval", "seconds": "32"}).json()["interval"], 30)  # 5초 단위
+        self.assertEqual(self.client.post(url, {"action": "interval", "seconds": "32"}).json()["interval"], 30)
         self.assertEqual(self.client.post(url, {"action": "interval", "seconds": "999"}).json()["interval"], 60)
-        self.assertEqual(self.client.post(url, {"action": "interval", "seconds": "1"}).json()["interval"], 5)
         self.assertEqual(self.client.post(url, {"action": "interval", "seconds": "abc"}).status_code, 400)
-        self.client.post(url, {"action": "interval", "seconds": "45"})
-        self.assertEqual(self._state(session, client=self.member_client)["analysis"]["interval"], 45)
+        self.client.post(url, {"action": "interval", "seconds": "5"})
         host_page = self.client.get(self._url("live_session", session)).content.decode()
-        self.assertIn("<label for=\"live-delay\">판단 딜레이 시간</label>", host_page)
-        self.assertIn('type="range" id="live-delay" min="5" max="60" step="5"\n        value="45">', host_page)
-        self.assertLess(host_page.index('id="live-delay"'), host_page.index('id="live-flags"'))
-        self.assertIn('<small class="live-delay-note">(딜레이 시간이 너무 짧으면 LLM 한도가 빨리 소모될 수 있습니다)</small>',
-                      host_page)
-        member_page = self.member_client.get(self._url("live_session", session)).content.decode()
-        self.assertIn('value="45" disabled title="진행자가 정해요">', member_page)
+        self.assertIn("AI가 애매한 점을 찾는 간격", host_page)
+        self.assertNotIn("판단 딜레이 시간", host_page)
+        self.assertNotIn('type="range"', host_page)
+        self.assertNotIn("LLM 한도가 빨리 소모될 수 있습니다", host_page)
+        for name, secs, why in (("빠르게", "5", "바로 짚어 주지만 한도가 빨리 줄어요"),
+                                ("보통", "15", "대부분 이걸로 충분해요"),
+                                ("아껴 쓰기", "60", "한도를 아끼지만 늦게 알려 줘요")):
+            self.assertIn(name, host_page)
+            self.assertIn(why, host_page)
+            self.assertIn('value="%s"' % secs, host_page)
+        self.assertIn('value="5" checked', host_page)  # 지금 5초이므로 '빠르게'가 체크된다
+        self.assertLess(host_page.index('id="live-delay-row"'), host_page.index('id="live-flags"'))
+
+    def test_an_interval_that_is_not_one_of_the_three_choices_is_shown_as_is(self):
+        """Review Focus 1 — 이 변경 전에 슬라이더로 45초를 정한 세션. 체크된 칸이 실제 동작과 달라선 안 된다."""
+        session = self._start()
+        self.client.post(self._url("live_control", session), {"action": "interval", "seconds": "45"})
+        page = self.client.get(self._url("live_session", session)).content.decode()
+        self.assertIn("지금 45초마다", page)
+        self.assertNotIn("checked", page[page.index('id="live-delay-row"'):page.index('id="live-flags"')])
+
+    def test_a_member_cannot_change_the_judging_interval(self):
+        """Review Focus 2 — 팀원 화면은 진행자를 따라 보여 주기만 한다."""
+        session = self._start()
+        self.client.post(self._url("live_control", session), {"action": "interval", "seconds": "60"})
+        page = self.member_client.get(self._url("live_session", session)).content.decode()
+        row = page[page.index('id="live-delay-row"'):page.index('id="live-flags"')]
+        self.assertEqual(row.count("disabled"), 3)
+        self.assertIn("진행자가 정해요", row)
+        self.assertIn('value="60" checked', row)
 
     def test_a_chunk_transcribed_after_pausing_is_judged_without_waiting(self):
         """일시정지를 누를 때 마지막 조각은 아직 전사 중이라, 이어서 녹음할 때까지 '곧 판단해요'에 멈춰 있었다."""

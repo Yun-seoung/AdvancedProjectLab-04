@@ -80,13 +80,35 @@
       <h2 class="section-title" style="margin:0">애매한 점</h2>
       <span id="live-progress" class="live-progress" aria-live="polite"></span>
     </div>
-    {# 판단 딜레이 시간 — 마지막 분석을 시작하고 이만큼 지나야 다음 분석을 한다. 진행자만 바꾸고, 팀원 화면은 따라 움직인다. #}
+    {% comment %}
+      간격 선택 — 마지막 분석을 시작하고 이만큼 지나야 다음 분석을 한다. 진행자만 바꾸고, 팀원 화면은 따라 움직인다.
+      초 슬라이더였는데 이름도 효과도 읽히지 않아, 이름 붙은 선택지 셋으로 바꾸고 각 줄이 대가까지 말하게 했다.
+    {% endcomment %}
     <div class="live-delay" id="live-delay-row"{% if not session.is_active %} hidden{% endif %}>
-      <label for="live-delay">판단 딜레이 시간</label>
-      <input type="range" id="live-delay" min="{{ interval_min }}" max="{{ interval_max }}" step="{{ interval_step }}"
-        value="{{ interval }}"{% if not is_host %} disabled title="진행자가 정해요"{% endif %}>
-      <output id="live-delay-value" for="live-delay">{{ interval }}초</output>
-      <small class="live-delay-note">(딜레이 시간이 너무 짧으면 LLM 한도가 빨리 소모될 수 있습니다)</small>
+      <fieldset class="live-delay-set">
+        <legend>AI가 애매한 점을 찾는 간격</legend>
+        <label class="live-delay-pick">
+          <input type="radio" name="live-delay" value="5"{% if interval == 5 %} checked{% endif %}{% if not is_host %} disabled title="진행자가 정해요"{% endif %}>
+          <span class="nm">빠르게</span><span class="sec">5초마다</span>
+          <span class="wh">바로 짚어 주지만 한도가 빨리 줄어요</span>
+        </label>
+        <label class="live-delay-pick">
+          <input type="radio" name="live-delay" value="15"{% if interval == 15 %} checked{% endif %}{% if not is_host %} disabled title="진행자가 정해요"{% endif %}>
+          <span class="nm">보통</span><span class="sec">15초마다</span>
+          <span class="wh">대부분 이걸로 충분해요</span><span class="tag">기본</span>
+        </label>
+        <label class="live-delay-pick">
+          <input type="radio" name="live-delay" value="60"{% if interval == 60 %} checked{% endif %}{% if not is_host %} disabled title="진행자가 정해요"{% endif %}>
+          <span class="nm">아껴 쓰기</span><span class="sec">60초마다</span>
+          <span class="wh">한도를 아끼지만 늦게 알려 줘요</span>
+        </label>
+      </fieldset>
+      {# 셋에 없는 값(예전 슬라이더로 정한 45초 등)은 아무것도 체크하지 않고 그대로 적는다 — 화면이 실제 동작과 달라지지 않게. #}
+      {% if interval == 5 or interval == 15 or interval == 60 %}
+      <small id="live-delay-actual" class="live-delay-note" hidden></small>
+      {% else %}
+      <small id="live-delay-actual" class="live-delay-note">지금 {{ interval }}초마다</small>
+      {% endif %}
     </div>
     <ul id="live-flags" class="plain live-feed" aria-live="polite"></ul>
     <div id="live-flags-empty" class="live-empty">
@@ -118,11 +140,20 @@
   .live-log-block .at { font-size:.78rem; color:var(--ink-soft); font-variant-numeric:tabular-nums; padding-top:.2em; }
   .live-log-block .text { min-width:0; color:var(--ink); }
   .live-log-block .line { margin:0; padding:1px 0; line-height:1.65; word-break:keep-all; overflow-wrap:anywhere; }
-  .live-delay { display:flex; flex-wrap:wrap; align-items:center; gap:4px 10px; margin:-2px 0 12px; font-size:.86rem; color:var(--ink-soft); }
-  .live-delay-note { flex:1 0 100%; font-size:.76rem; color:var(--ink-soft); }
-  .live-delay label { font-weight:700; white-space:nowrap; }
-  .live-delay input[type=range] { flex:1 1 auto; max-width:260px; margin:0; padding:0; accent-color:var(--accent); }
-  .live-delay output { min-width:3em; font-variant-numeric:tabular-nums; color:var(--ink); font-weight:700; }
+  .live-delay { margin:-2px 0 12px; font-size:.86rem; color:var(--ink-soft); }
+  .live-delay-note { display:block; margin-top:4px; font-size:.76rem; color:var(--ink-soft); }
+  .live-delay-set { border:0; margin:0; padding:0; }
+  .live-delay-set legend { padding:0; margin-bottom:7px; font-weight:700; color:var(--ink-soft); }
+  .live-delay-pick { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin:0 0 5px; padding:7px 10px;
+    border:1px solid var(--line); border-radius:9px; background:var(--surface); cursor:pointer; }
+  .live-delay-pick:has(input:checked) { border-color:var(--brand); background:var(--brand-soft); }
+  .live-delay-pick:has(input:disabled) { cursor:default; }
+  .live-delay-pick input { flex:0 0 auto; margin:0; accent-color:var(--brand); }
+  .live-delay-pick .nm { font-weight:700; color:var(--ink); white-space:nowrap; }
+  .live-delay-pick .sec { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .live-delay-pick .wh { color:var(--muted); font-size:.79rem; }
+  .live-delay-pick .tag { font-size:.68rem; font-weight:700; color:var(--brand-ink); background:var(--brand);
+    border-radius:999px; padding:1px 7px; }
   /* 애매함 분석 상태 — 판단 중인지, 기다리는 중이면 몇 초 남았는지. */
   .live-progress { display:inline-flex; align-items:center; gap:6px; font-size:.84rem; color:var(--ink-soft); }
   .live-progress::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--line); flex:0 0 auto; }
@@ -223,30 +254,31 @@
       : a.interval ? "약 " + a.interval + "초마다 지금까지의 회의 기록을 보고 애매한 점을 살펴봐요." : "";
   }
 
-  // 판단 딜레이 시간 슬라이더. 끄는 중에는 서버 값으로 덮지 않는다.
-  var delayInput = document.getElementById("live-delay");
-  var delayValue = document.getElementById("live-delay-value");
-  var delayDragging = false;
+  // 간격 선택. 보낸 요청이 도는 동안에는 폴링이 서버 값으로 덮지 않는다(드래그가 없어 포커스 가드는 필요 없다).
+  var DELAY_CHOICES = [5, 15, 60];
+  var delayRadios = Array.prototype.slice.call(document.querySelectorAll('input[name="live-delay"]'));
+  var delayActual = document.getElementById("live-delay-actual");
+  var delaySending = false;
   function paintDelay(seconds) {
-    if (typeof seconds !== "number" || delayDragging || document.activeElement === delayInput) return;
-    delayInput.value = seconds;
-    delayValue.textContent = seconds + "초";
+    if (typeof seconds !== "number" || delaySending) return;
+    var known = DELAY_CHOICES.indexOf(seconds) >= 0;
+    delayRadios.forEach(function (radio) { radio.checked = known && parseInt(radio.value, 10) === seconds; });
+    // 셋에 없는 값은 체크하지 않고 그대로 적는다 — 체크된 칸이 실제 동작과 다른 말을 하면 안 된다.
+    delayActual.textContent = known ? "" : "지금 " + seconds + "초마다";
+    delayActual.hidden = known;
   }
   if (isHost) {
-    delayInput.addEventListener("input", function () {
-      delayDragging = true;
-      delayValue.textContent = delayInput.value + "초";
-    });
-    delayInput.addEventListener("change", function () {
-      post(root.dataset.controlUrl, { action: "interval", seconds: delayInput.value }).then(function (r) {
-        return r.ok ? r.json() : null;
-      }).then(function (data) {
-        delayDragging = false;
-        if (data && typeof data.interval === "number") {
-          delayInput.value = data.interval;
-          delayValue.textContent = data.interval + "초";
-        }
-      }).catch(function () { delayDragging = false; });
+    delayRadios.forEach(function (radio) {
+      radio.addEventListener("change", function () {
+        if (!radio.checked) return;
+        delaySending = true;
+        post(root.dataset.controlUrl, { action: "interval", seconds: radio.value }).then(function (r) {
+          return r.ok ? r.json() : null;
+        }).then(function (data) {
+          delaySending = false;
+          if (data && typeof data.interval === "number") paintDelay(data.interval);
+        }).catch(function () { delaySending = false; });
+      });
     });
   }
 
@@ -395,7 +427,7 @@
       statusLabel.textContent = STATUS_LABELS.ended;
       if (isHost) onEnded();
       endedBox.hidden = false;
-      // 쌓인 자막은 끝난 뒤에도 남겨 둔다. 판단 딜레이 시간은 끝나면 쓸 데가 없어 감춘다.
+      // 쌓인 자막은 끝난 뒤에도 남겨 둔다. 간격 선택은 끝나면 쓸 데가 없어 감춘다.
       document.getElementById("live-delay-row").hidden = true;
       var controls = document.getElementById("live-controls");
       if (controls) controls.hidden = true;
